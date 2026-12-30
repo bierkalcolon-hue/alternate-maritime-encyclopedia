@@ -237,6 +237,26 @@ for(const n of nodes){if(n.tagName==='H2'){let v=rank(n.textContent);if(v===null
 sections.sort((a,b)=>a.rank-b.rank);root.replaceChildren(...sections.flatMap(s=>s.nodes));return root.innerHTML;
 }
 
+const shipPhotoCategories={"carpathia":"Carpathia (ship, 1903)","aquitania":"Aquitania (ship, 1914)","imperator":"Imperator (ship, 1913)","victoria":"Homeric (ship, 1922)","homeric":"Homeric (ship, 1922)","britannia1840":"Britannia (ship, 1840)","persia":"Persia (ship, 1856)","scotia":"Scotia (ship, 1862)","campania":"Campania (ship, 1893)","lucania":"Lucania (ship, 1893)","caronia1905":"Caronia (ship, 1905)","caronia1949":"Caronia (ship, 1949)","mauretania1939":"Mauretania (ship, 1939)","mauretania":"Mauretania (ship, 1907)","lusitania":"Lusitania (ship, 1907)","qe2":"Queen Elizabeth 2 (ship, 1969)","qm2":"Queen Mary 2 (ship, 2003)"};
+async function archivePhoto(key,title){
+ const category=shipPhotoCategories[key];
+ const params={action:'query',generator:category?'categorymembers':'search',prop:'imageinfo',iiprop:'url|mime',iiurlwidth:'900',format:'json',origin:'*'};
+ if(category)Object.assign(params,{gcmtitle:'Category:'+category,gcmtype:'file',gcmlimit:'30'});
+ else Object.assign(params,{gsrsearch:'intitle:"'+title.replace(/^(RMS|SS|MS|MV|HMHS)\s+/,'').replace(/\s*\(\d{4}\)/,'')+'" filetype:bitmap',gsrnamespace:'6',gsrlimit:'15'});
+ const response=await fetch('https://commons.wikimedia.org/w/api.php?'+new URLSearchParams(params));if(!response.ok)return null;
+ const data=await response.json();
+ const candidates=Object.values(data.query?.pages||{}).filter(p=>p.imageinfo?.[0]?.mime?.startsWith('image/')&&!/\.svg$|flag|logo|map|stamp|coat of arms/i.test(p.title));
+ // Only use category results automatically; broad name searches can depict unrelated ships.
+ if(!category)return null;
+ return candidates[0]?.imageinfo?.[0]||null;
+}
+async function ensureShipPhoto(key,title){
+ const root=document.getElementById('content'),aside=root.querySelector('aside');if(!aside||!shipPhotoCategories[key]||aside.querySelector('img'))return;
+ try{const info=await archivePhoto(key,title);if(!info||!aside.isConnected)return;
+ const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption'),link=document.createElement('a');
+ img.src=info.thumburl||info.url;img.alt=title+' — archival image';img.loading='lazy';link.href=info.descriptionurl;link.textContent='Wikimedia Commons — image source and license';caption.append(link);figure.append(img,caption);aside.insertBefore(figure,aside.querySelector('table')||aside.firstChild);img.onerror=()=>figure.remove();
+ }catch(e){}
+}
 function repairArticleImages(){
  const root=document.getElementById('content');
  root.querySelectorAll('img').forEach(img=>{
@@ -266,11 +286,11 @@ function repairArticleImages(){
     if(!info?.url)throw Error('Missing file');
     if(!img.isConnected)return;
     img.hidden=false;img.style.display='';if(figure)figure.hidden=false;img.src=info.thumburl||info.url;
-   }catch(e){unavailable();}
+   }catch(e){try{const key=location.hash.slice(1).split('/')[0];const info=await archivePhoto(key,pages[key]?.[0]||img.alt);if(!info||!img.isConnected){unavailable();return;}img.src=info.thumburl||info.url;const caption=figure?.querySelector('figcaption');if(caption){caption.textContent='Archival image · ';const link=document.createElement('a');link.href=info.descriptionurl;link.textContent='Source and license';caption.append(link);}}catch(err){unavailable();}}
   }
   img.addEventListener('error',recover);
   if(img.complete&&!img.naturalWidth)recover();
  });
 }
 
-function render(){let key=location.hash.slice(1).split('/')[0]||'home';let p=pages[key]||pages.home;document.getElementById('content').innerHTML=(key==='home'?'<p style="font-size:11px;color:#72777d;margin:0 0 12px">This encyclopedia presents a fictional alternate history of maritime transportation. Its events, vessels and historical accounts may differ from actual history.</p>':'')+'<h1>'+p[0]+'</h1>'+chronologicalArticle(key,p[1])+'<footer>Alternate Maritime Encyclopedia · Maritime history</footer>';repairArticleImages();document.title=p[0]+' | Alternate Maritime Encyclopedia';let anchor=location.hash.split('/')[1];if(anchor)document.getElementById(anchor)?.scrollIntoView();else window.scrollTo(0,0)}window.addEventListener('hashchange',render);render();document.getElementById('search').addEventListener('input',e=>{let q=e.target.value.trim().toLowerCase();if(!q){render();return}let matches=Object.entries(pages).filter(([k,p])=>p.join(' ').toLowerCase().includes(q));document.getElementById('content').innerHTML='<h1>Search results</h1>'+ (matches.map(([k,p])=>'<p><a href="#'+k+'">'+p[0]+'</a></p>').join('')||'<p>No matching articles.</p>')});function syncNav(){const key=location.hash.slice(1).split('/')[0]||'home';document.querySelectorAll('#site-nav a').forEach(a=>{if(a.getAttribute('href')==='#'+key){a.setAttribute('aria-current','page');const d=a.closest('details');if(d)d.open=true;}else a.removeAttribute('aria-current');});}document.getElementById('nav-toggle').addEventListener('click',()=>{const n=document.getElementById('site-nav');const open=n.classList.toggle('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded',String(open));});document.querySelectorAll('#site-nav a').forEach(a=>a.addEventListener('click',()=>{document.getElementById('site-nav').classList.remove('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded','false');}));window.addEventListener('hashchange',syncNav);syncNav();</script></html>
+function render(){let key=location.hash.slice(1).split('/')[0]||'home';let p=pages[key]||pages.home;document.getElementById('content').innerHTML=(key==='home'?'<p style="font-size:11px;color:#72777d;margin:0 0 12px">This encyclopedia presents a fictional alternate history of maritime transportation. Its events, vessels and historical accounts may differ from actual history.</p>':'')+'<h1>'+p[0]+'</h1>'+chronologicalArticle(key,p[1])+'<footer>Alternate Maritime Encyclopedia · Maritime history</footer>';repairArticleImages();ensureShipPhoto(key,p[0]);document.title=p[0]+' | Alternate Maritime Encyclopedia';let anchor=location.hash.split('/')[1];if(anchor)document.getElementById(anchor)?.scrollIntoView();else window.scrollTo(0,0)}window.addEventListener('hashchange',render);render();document.getElementById('search').addEventListener('input',e=>{let q=e.target.value.trim().toLowerCase();if(!q){render();return}let matches=Object.entries(pages).filter(([k,p])=>p.join(' ').toLowerCase().includes(q));document.getElementById('content').innerHTML='<h1>Search results</h1>'+ (matches.map(([k,p])=>'<p><a href="#'+k+'">'+p[0]+'</a></p>').join('')||'<p>No matching articles.</p>')});function syncNav(){const key=location.hash.slice(1).split('/')[0]||'home';document.querySelectorAll('#site-nav a').forEach(a=>{if(a.getAttribute('href')==='#'+key){a.setAttribute('aria-current','page');const d=a.closest('details');if(d)d.open=true;}else a.removeAttribute('aria-current');});}document.getElementById('nav-toggle').addEventListener('click',()=>{const n=document.getElementById('site-nav');const open=n.classList.toggle('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded',String(open));});document.querySelectorAll('#site-nav a').forEach(a=>a.addEventListener('click',()=>{document.getElementById('site-nav').classList.remove('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded','false');}));window.addEventListener('hashchange',syncNav);syncNav();</script></html>
