@@ -118,4 +118,41 @@ let last=1890;
 for(const n of nodes){if(n.tagName==='H2'){let v=rank(n.textContent);if(v===null)v=last;last=v;current={nodes:[n],rank:v};sections.push(current);}else if(n.tagName==='P'&&(/^(Further reading:|Related:|See also:)/i.test(n.textContent)||/^(1931–1933:|Titanic alone receives|On 17 July 1918|Carpathia and Olympic share|Carpathia does not rescue|Carpathia reaches|Normandie survives conversion)/.test(n.textContent))){let v=/Further reading|Related:|See also:/i.test(n.textContent)?3000:/1931|Titanic alone/.test(n.textContent)?1931:/17 July/.test(n.textContent)?1918.6:/does not rescue/.test(n.textContent)?1912:/Normandie/.test(n.textContent)?1942:1911;sections.push({nodes:[n],rank:v});}else current.nodes.push(n);}
 sections.sort((a,b)=>a.rank-b.rank);root.replaceChildren(...sections.flatMap(s=>s.nodes));return root.innerHTML;
 }
-function render(){let key=location.hash.slice(1).split('/')[0]||'home';let p=pages[key]||pages.home;document.getElementById('content').innerHTML=(key==='home'?'<p style="font-size:11px;color:#72777d;margin:0 0 12px">This encyclopedia presents a fictional alternate history of maritime transportation. Its events, vessels and historical accounts may differ from actual history.</p>':'')+'<h1>'+p[0]+'</h1>'+chronologicalArticle(key,p[1])+'<footer>Alternate Maritime Encyclopedia · Maritime history</footer>';document.title=p[0]+' | Alternate Maritime Encyclopedia';let anchor=location.hash.split('/')[1];if(anchor)document.getElementById(anchor)?.scrollIntoView();else window.scrollTo(0,0)}window.addEventListener('hashchange',render);render();document.getElementById('search').addEventListener('input',e=>{let q=e.target.value.trim().toLowerCase();if(!q){render();return}let matches=Object.entries(pages).filter(([k,p])=>p.join(' ').toLowerCase().includes(q));document.getElementById('content').innerHTML='<h1>Search results</h1>'+ (matches.map(([k,p])=>'<p><a href="#'+k+'">'+p[0]+'</a></p>').join('')||'<p>No matching articles.</p>')});function syncNav(){const key=location.hash.slice(1).split('/')[0]||'home';document.querySelectorAll('#site-nav a').forEach(a=>{if(a.getAttribute('href')==='#'+key){a.setAttribute('aria-current','page');const d=a.closest('details');if(d)d.open=true;}else a.removeAttribute('aria-current');});}document.getElementById('nav-toggle').addEventListener('click',()=>{const n=document.getElementById('site-nav');const open=n.classList.toggle('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded',String(open));});document.querySelectorAll('#site-nav a').forEach(a=>a.addEventListener('click',()=>{document.getElementById('site-nav').classList.remove('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded','false');}));window.addEventListener('hashchange',syncNav);syncNav();</script></html>
+
+function repairArticleImages(){
+ const root=document.getElementById('content');
+ root.querySelectorAll('img').forEach(img=>{
+  const original=img.getAttribute('src'); if(!original)return;
+  const figure=img.closest('figure');
+  const oldHandler=img.getAttribute('onerror')||'';
+  if(oldHandler.includes('nextElementSibling'))return;
+  img.removeAttribute('onerror');img.onerror=null;
+  let retried=false;
+  function unavailable(){
+   if(!img.isConnected)return;
+   img.hidden=true;img.style.display='none';
+   if(figure)figure.hidden=false;
+   const note=document.createElement('div');note.style.cssText='padding:16px;border:1px solid #a2a9b1;background:#f8f9fa;color:#54595d;font-size:13px;text-align:center';
+   note.textContent='Image temporarily unavailable: '+(img.alt||'archival illustration')+'. ';
+   const a=document.createElement('a');a.textContent='Open image source';a.href=original;a.target='_blank';a.rel='noopener';note.append(a);img.insertAdjacentElement('afterend',note);
+  }
+  async function recover(){
+   if(retried){unavailable();return;}retried=true;
+   const match=original.match(/commons\.wikimedia\.org\/wiki\/Special:FilePath\/([^?]+)/);
+   if(!match){unavailable();return;}
+   try{
+    const title='File:'+decodeURIComponent(match[1]).replaceAll('_',' ');
+    const api='https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({action:'query',titles:title,redirects:'1',prop:'imageinfo',iiprop:'url',iiurlwidth:'1000',format:'json',origin:'*'});
+    const response=await fetch(api);if(!response.ok)throw Error('Image lookup failed');
+    const data=await response.json();const info=Object.values(data.query?.pages||{})[0]?.imageinfo?.[0];
+    if(!info?.url)throw Error('Missing file');
+    if(!img.isConnected)return;
+    img.hidden=false;img.style.display='';if(figure)figure.hidden=false;img.src=info.thumburl||info.url;
+   }catch(e){unavailable();}
+  }
+  img.addEventListener('error',recover);
+  if(img.complete&&!img.naturalWidth)recover();
+ });
+}
+
+function render(){let key=location.hash.slice(1).split('/')[0]||'home';let p=pages[key]||pages.home;document.getElementById('content').innerHTML=(key==='home'?'<p style="font-size:11px;color:#72777d;margin:0 0 12px">This encyclopedia presents a fictional alternate history of maritime transportation. Its events, vessels and historical accounts may differ from actual history.</p>':'')+'<h1>'+p[0]+'</h1>'+chronologicalArticle(key,p[1])+'<footer>Alternate Maritime Encyclopedia · Maritime history</footer>';repairArticleImages();document.title=p[0]+' | Alternate Maritime Encyclopedia';let anchor=location.hash.split('/')[1];if(anchor)document.getElementById(anchor)?.scrollIntoView();else window.scrollTo(0,0)}window.addEventListener('hashchange',render);render();document.getElementById('search').addEventListener('input',e=>{let q=e.target.value.trim().toLowerCase();if(!q){render();return}let matches=Object.entries(pages).filter(([k,p])=>p.join(' ').toLowerCase().includes(q));document.getElementById('content').innerHTML='<h1>Search results</h1>'+ (matches.map(([k,p])=>'<p><a href="#'+k+'">'+p[0]+'</a></p>').join('')||'<p>No matching articles.</p>')});function syncNav(){const key=location.hash.slice(1).split('/')[0]||'home';document.querySelectorAll('#site-nav a').forEach(a=>{if(a.getAttribute('href')==='#'+key){a.setAttribute('aria-current','page');const d=a.closest('details');if(d)d.open=true;}else a.removeAttribute('aria-current');});}document.getElementById('nav-toggle').addEventListener('click',()=>{const n=document.getElementById('site-nav');const open=n.classList.toggle('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded',String(open));});document.querySelectorAll('#site-nav a').forEach(a=>a.addEventListener('click',()=>{document.getElementById('site-nav').classList.remove('mobile-open');document.getElementById('nav-toggle').setAttribute('aria-expanded','false');}));window.addEventListener('hashchange',syncNav);syncNav();</script></html>
